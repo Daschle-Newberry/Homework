@@ -1,0 +1,210 @@
+[38;2;131;148;150m───────────────────────────────────────────────────────────────────────────────────────────────[0m
+[38;2;248;248;242msocket(2)                             System Calls Manual                            socket(2)[0m
+
+[38;2;253;151;31mNAME[0m
+[38;2;248;248;242m     socket - create an endpoint for communication[0m
+
+[38;2;253;151;31mLIBRARY[0m
+[38;2;248;248;242m     Standard C library (libc, [0m[38;2;166;226;46m-lc[0m[38;2;248;248;242m)[0m
+
+[38;2;253;151;31mSYNOPSIS[0m
+[38;2;190;132;255m     [0m[38;2;249;38;114m#include[0m[38;2;190;132;255m [0m[38;2;230;219;116m<[0m[38;2;230;219;116msys/socket.h[0m[38;2;230;219;116m>[0m
+
+[38;2;248;248;242m     [0m[38;2;102;217;239mint[0m[38;2;248;248;242m [0m[38;2;166;226;46msocket[0m[38;2;248;248;242m([0m[38;2;102;217;239mint[0m[38;2;248;248;242m [0m[38;2;253;151;31mdomain[0m[38;2;248;248;242m,[0m[38;2;248;248;242m [0m[38;2;102;217;239mint[0m[38;2;248;248;242m [0m[38;2;253;151;31mtype[0m[38;2;248;248;242m,[0m[38;2;248;248;242m [0m[38;2;102;217;239mint[0m[38;2;248;248;242m [0m[38;2;253;151;31mprotocol[0m[38;2;248;248;242m)[0m[38;2;248;248;242m;[0m
+
+[38;2;253;151;31mDESCRIPTION[0m
+[38;2;248;248;242m     [0m[38;2;166;226;46msocket[0m[38;2;249;38;114m([0m[38;2;249;38;114m)[0m[38;2;248;248;242m  creates an endpoint for communication and returns a file descriptor that refers[0m
+[38;2;248;248;242m     to that endpoint.  The file descriptor returned by a successful call will be the  lowest-[0m
+[38;2;248;248;242m     numbered file descriptor not currently open for the process.[0m
+
+[38;2;248;248;242m     The  domain  argument  specifies a communication domain; this selects the protocol family[0m
+[38;2;248;248;242m     which will be used for communication.  These families are defined in <sys/socket.h>.  The[0m
+[38;2;248;248;242m     formats currently understood by the Linux kernel include:[0m
+[38;2;248;248;242m     Name         Purpose                                    Man page[0m
+[38;2;248;248;242m     AF_UNIX      Local communication                        [0m[38;2;166;226;46munix[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m     AF_LOCAL     Synonym for AF_UNIX[0m
+[38;2;248;248;242m     AF_INET      IPv4 Internet protocols                    [0m[38;2;166;226;46mip[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m     AF_AX25      Amateur radio AX.25 protocol               [0m[38;2;166;226;46max25[0m[38;2;249;38;114m([0m[38;2;190;132;255m4[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m     AF_IPX       IPX - Novell protocols[0m
+[38;2;248;248;242m     AF_APPLETALK AppleTalk                                  [0m[38;2;166;226;46mddp[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m     AF_X25       ITU-T X.25 / ISO/IEC 8208 protocol         [0m[38;2;166;226;46mx25[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m     AF_INET6     IPv6 Internet protocols                    [0m[38;2;166;226;46mipv6[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m     AF_DECnet    DECet protocol sockets[0m
+[38;2;248;248;242m     AF_KEY       Key management protocol, originally  de‐[0m
+[38;2;248;248;242m                  veloped for usage with IPsec[0m
+[38;2;248;248;242m     AF_NETLINK   Kernel user interface device               [0m[38;2;166;226;46mnetlink[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m     AF_PACKET    Low-level packet interface                 [0m[38;2;166;226;46mpacket[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m     AF_RDS       Reliable Datagram Sockets (RDS) protocol   [0m[38;2;166;226;46mrds[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m                                                             [0m[38;2;166;226;46mrds-rdma[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m     AF_PPPOX     Generic PPP transport layer, for setting[0m
+[38;2;248;248;242m                  up L2 tunnels (L2TP and PPPoE)[0m
+[38;2;248;248;242m     AF_LLC       Logical  link  control  (IEEE 802.2 LLC)[0m
+[38;2;248;248;242m                  protocol[0m
+[38;2;248;248;242m     AF_IB        InfiniBand native addressing[0m
+[38;2;248;248;242m     AF_MPLS      Multiprotocol Label Switching[0m
+[38;2;248;248;242m     AF_CAN       Controller Area Network  automotive  bus[0m
+[38;2;248;248;242m                  protocol[0m
+[38;2;248;248;242m     AF_TIPC      TIPC, "cluster domain sockets" protocol[0m
+[38;2;248;248;242m     AF_BLUETOOTH Bluetooth low-level socket protocol[0m
+[38;2;248;248;242m     AF_ALG       Interface to kernel crypto API[0m
+[38;2;248;248;242m     AF_VSOCK     VSOCK   (originally  "VMWare  VSockets")   [0m[38;2;166;226;46mvsock[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+[38;2;248;248;242m                  protocol for hypervisor-guest communica‐[0m
+[38;2;248;248;242m                  tion[0m
+[38;2;248;248;242m     AF_KCM       KCM (kernel connection multiplexer)  in‐[0m
+[38;2;248;248;242m                  terface[0m
+[38;2;248;248;242m     AF_XDP       XDP (express data path) interface[0m
+
+[38;2;248;248;242m     Further  details  of  the above address families, as well as information on several other[0m
+[38;2;248;248;242m     address families, can be found in [0m[38;2;166;226;46maddress_families[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m[38;2;248;248;242m.[0m
+
+[38;2;248;248;242m     The socket has the indicated type, which specifies  the  communication  semantics.   Cur‐[0m
+[38;2;248;248;242m     rently defined types are:[0m
+
+[38;2;248;248;242m     SOCK_STREAM     Provides sequenced, reliable, two-way, connection-based byte streams.  An[0m
+[38;2;248;248;242m                     out-of-band data transmission mechanism may be supported.[0m
+
+[38;2;248;248;242m     SOCK_DGRAM      Supports  datagrams (connectionless, unreliable messages of a fixed maxi‐[0m
+[38;2;248;248;242m                     mum length).[0m
+
+[38;2;248;248;242m     SOCK_SEQPACKET  Provides a sequenced, reliable, two-way connection-based  data  transmis‐[0m
+[38;2;248;248;242m                     sion  path  for datagrams of fixed maximum length; a consumer is required[0m
+[38;2;248;248;242m                     to read an entire packet with each input system call.[0m
+
+[38;2;248;248;242m     SOCK_RAW        Provides raw network protocol access.[0m
+
+[38;2;248;248;242m     SOCK_RDM        Provides a reliable datagram layer that does not guarantee ordering.[0m
+
+[38;2;248;248;242m     SOCK_PACKET     Obsolete and should not be used in new programs; see [0m[38;2;166;226;46mpacket[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m[38;2;248;248;242m.[0m
+
+[38;2;248;248;242m     Some socket types may not be implemented by all protocol families.[0m
+
+[38;2;248;248;242m     Since Linux 2.6.27, the type argument serves a second purpose: in addition to  specifying[0m
+[38;2;248;248;242m     a  socket  type,  it may include the bitwise OR of any of the following values, to modify[0m
+[38;2;248;248;242m     the behavior of [0m[38;2;166;226;46msocket[0m[38;2;249;38;114m([0m[38;2;249;38;114m)[0m[38;2;248;248;242m:[0m
+
+[38;2;248;248;242m     SOCK_NONBLOCK   Set the O_NONBLOCK file status flag on the  open  file  description  (see[0m
+[38;2;248;248;242m                     [0m[38;2;166;226;46mopen[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m)  referred  to by the new file descriptor.  Using this flag saves[0m
+[38;2;248;248;242m                     extra calls to [0m[38;2;166;226;46mfcntl[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m to achieve the same result.[0m
+
+[38;2;248;248;242m     SOCK_CLOEXEC    Set the close-on-exec (FD_CLOEXEC) flag on the new file descriptor.   See[0m
+[38;2;248;248;242m                     the description of the O_CLOEXEC flag in [0m[38;2;166;226;46mopen[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m for reasons why this may[0m
+[38;2;248;248;242m                     be useful.[0m
+
+[38;2;248;248;242m     The protocol specifies a particular protocol to be used with the socket.  Normally only a[0m
+[38;2;248;248;242m     single  protocol  exists to support a particular socket type within a given protocol fam‐[0m
+[38;2;248;248;242m     ily, in which case protocol can be specified as 0.  However, it  is  possible  that  many[0m
+[38;2;248;248;242m     protocols  may  exist, in which case a particular protocol must be specified in this man‐[0m
+[38;2;248;248;242m     ner.  The protocol number to use is specific to the “communication domain” in which  com‐[0m
+[38;2;248;248;242m     munication is to take place; see [0m[38;2;166;226;46mprotocols[0m[38;2;249;38;114m([0m[38;2;190;132;255m5[0m[38;2;249;38;114m)[0m[38;2;248;248;242m.  See [0m[38;2;166;226;46mgetprotoent[0m[38;2;249;38;114m([0m[38;2;190;132;255m3[0m[38;2;249;38;114m)[0m[38;2;248;248;242m on how to map protocol[0m
+[38;2;248;248;242m     name strings to protocol numbers.[0m
+
+[38;2;248;248;242m     Sockets  of  type  SOCK_STREAM are full-duplex byte streams.  They do not preserve record[0m
+[38;2;248;248;242m     boundaries.  A stream socket must be in a connected state before any data may be sent  or[0m
+[38;2;248;248;242m     received  on it.  A connection to another socket is created with a [0m[38;2;166;226;46mconnect[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m call.  Once[0m
+[38;2;248;248;242m     connected, data may be transferred using [0m[38;2;166;226;46mread[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m and [0m[38;2;166;226;46mwrite[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m calls or  some  variant  of[0m
+[38;2;248;248;242m     the  [0m[38;2;166;226;46msend[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m and [0m[38;2;166;226;46mrecv[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m calls.  When a session has been completed a [0m[38;2;166;226;46mclose[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m may be per‐[0m
+[38;2;248;248;242m     formed.  Out-of-band data may also be transmitted as described in [0m[38;2;166;226;46msend[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m and received as[0m
+[38;2;248;248;242m     described in [0m[38;2;166;226;46mrecv[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m.[0m
+
+[38;2;248;248;242m     The communications protocols which implement a SOCK_STREAM ensure that data is  not  lost[0m
+[38;2;248;248;242m     or duplicated.  If a piece of data for which the peer protocol has buffer space cannot be[0m
+[38;2;248;248;242m     successfully  transmitted within a reasonable length of time, then the connection is con‐[0m
+[38;2;248;248;242m     sidered to be dead.  When SO_KEEPALIVE is enabled on the socket the protocol checks in  a[0m
+[38;2;248;248;242m     protocol-specific  manner if the other end is still alive.  A SIGPIPE signal is raised if[0m
+[38;2;248;248;242m     a process sends or receives on a broken stream; this causes naive processes, which do not[0m
+[38;2;248;248;242m     handle the signal, to exit.  SOCK_SEQPACKET sockets  employ  the  same  system  calls  as[0m
+[38;2;248;248;242m     SOCK_STREAM  sockets.   The  only  difference  is that [0m[38;2;166;226;46mread[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m calls will return only the[0m
+[38;2;248;248;242m     amount of data requested, and any data remaining in the  arriving  packet  will  be  dis‐[0m
+[38;2;248;248;242m     carded.  Also all message boundaries in incoming datagrams are preserved.[0m
+
+[38;2;248;248;242m     SOCK_DGRAM  and  SOCK_RAW  sockets  allow sending of datagrams to correspondents named in[0m
+[38;2;248;248;242m     [0m[38;2;166;226;46msendto[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m calls.  Datagrams are generally received with [0m[38;2;166;226;46mrecvfrom[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m,  which  returns  the[0m
+[38;2;248;248;242m     next datagram along with the address of its sender.[0m
+
+[38;2;248;248;242m     SOCK_PACKET  is  an  obsolete socket type to receive raw packets directly from the device[0m
+[38;2;248;248;242m     driver.  Use [0m[38;2;166;226;46mpacket[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m[38;2;248;248;242m instead.[0m
+
+[38;2;248;248;242m     An [0m[38;2;166;226;46mfcntl[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m F_SETOWN operation can be used to specify a process or process group  to  re‐[0m
+[38;2;248;248;242m     ceive  a  SIGURG  signal  when  the  out-of-band  data  arrives  or SIGPIPE signal when a[0m
+[38;2;248;248;242m     SOCK_STREAM connection breaks unexpectedly.  This operation may also be used to  set  the[0m
+[38;2;248;248;242m     process  or  process  group  that  receives  the I/O and asynchronous notification of I/O[0m
+[38;2;248;248;242m     events via SIGIO.  Using F_SETOWN is equivalent to an [0m[38;2;166;226;46mioctl[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m call with the FIOSETOWN or[0m
+[38;2;248;248;242m     SIOCSPGRP argument.[0m
+
+[38;2;248;248;242m     When the network signals an error condition to the protocol module (e.g., using  an  ICMP[0m
+[38;2;248;248;242m     message for IP) the pending error flag is set for the socket.  The next operation on this[0m
+[38;2;248;248;242m     socket will return the error code of the pending error.  For some protocols, it is possi‐[0m
+[38;2;248;248;242m     ble  to enable a per-socket error queue to retrieve detailed information about the error;[0m
+[38;2;248;248;242m     see IP_RECVERR in [0m[38;2;166;226;46mip[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m[38;2;248;248;242m.[0m
+
+[38;2;248;248;242m     The operation of sockets is controlled by socket level options.  These  options  are  de‐[0m
+[38;2;248;248;242m     fined  in  <sys/socket.h>.  The functions [0m[38;2;166;226;46msetsockopt[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m and [0m[38;2;166;226;46mgetsockopt[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m are used to set[0m
+[38;2;248;248;242m     and get options.[0m
+
+[38;2;253;151;31mRETURN VALUE[0m
+[38;2;248;248;242m     On success, a file descriptor for the new socket is returned.  On error, [0m[38;2;166;226;46m-1[0m[38;2;248;248;242m is  returned,[0m
+[38;2;248;248;242m     and errno is set to indicate the error.[0m
+
+[38;2;253;151;31mERRORS[0m
+[38;2;248;248;242m     EACCES[0m
+[38;2;248;248;242m            Permission to create a socket of the specified type and/or protocol is denied.[0m
+
+[38;2;248;248;242m     EAFNOSUPPORT[0m
+[38;2;248;248;242m            The implementation does not support the specified address family.[0m
+
+[38;2;248;248;242m     EINVAL[0m
+[38;2;248;248;242m            Unknown protocol, or protocol family not available.[0m
+
+[38;2;248;248;242m     EINVAL[0m
+[38;2;248;248;242m            Invalid flags in type.[0m
+
+[38;2;248;248;242m     EMFILE[0m
+[38;2;248;248;242m            The per-process limit on the number of open file descriptors has been reached.[0m
+
+[38;2;248;248;242m     ENFILE[0m
+[38;2;248;248;242m            The system-wide limit on the total number of open files has been reached.[0m
+
+[38;2;248;248;242m     ENOBUFS or ENOMEM[0m
+[38;2;248;248;242m            Insufficient  memory  is available.  The socket cannot be created until sufficient[0m
+[38;2;248;248;242m            resources are freed.[0m
+
+[38;2;248;248;242m     EPROTONOSUPPORT[0m
+[38;2;248;248;242m            The protocol type or the specified protocol is not supported within this domain.[0m
+
+[38;2;248;248;242m     Other errors may be generated by the underlying protocol modules.[0m
+
+[38;2;253;151;31mVERSIONS[0m
+[38;2;248;248;242m     POSIX.1-2024 specifies SOCK_CLOFORK, but Linux doesn't support it.[0m
+
+[38;2;253;151;31mSTANDARDS[0m
+[38;2;248;248;242m     POSIX.1-2024.[0m
+
+[38;2;253;151;31mHISTORY[0m
+[38;2;248;248;242m     POSIX.1-2001, 4.2BSD.[0m
+
+[38;2;248;248;242m     It is generally portable to/from non-BSD systems supporting  clones  of  the  BSD  socket[0m
+[38;2;248;248;242m     layer (including System V variants).[0m
+
+[38;2;248;248;242m     The manifest constants used under 4.x BSD for protocol families are PF_UNIX, PF_INET, and[0m
+[38;2;248;248;242m     so on, while AF_UNIX, AF_INET, and so on are used for address families.  However, already[0m
+[38;2;248;248;242m     the BSD man page promises: "The protocol family generally is the same as the address fam‐[0m
+[38;2;248;248;242m     ily", and subsequent standards use AF_* everywhere.[0m
+
+[38;2;248;248;242m     SOCK_NONBLOCK[0m
+[38;2;248;248;242m     SOCK_CLOEXEC[0m
+[38;2;248;248;242m            POSIX.1-2024.[0m
+
+[38;2;253;151;31mEXAMPLES[0m
+[38;2;248;248;242m     An example of the use of [0m[38;2;166;226;46msocket[0m[38;2;249;38;114m([0m[38;2;249;38;114m)[0m[38;2;248;248;242m is shown in [0m[38;2;166;226;46mgetaddrinfo[0m[38;2;249;38;114m([0m[38;2;190;132;255m3[0m[38;2;249;38;114m)[0m[38;2;248;248;242m.[0m
+
+[38;2;253;151;31mSEE ALSO[0m
+[38;2;248;248;242m     [0m[38;2;166;226;46maccept[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m,  [0m[38;2;166;226;46mbind[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mclose[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mconnect[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mfcntl[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mgetpeername[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mgetsockname[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, get‐[0m
+[38;2;248;248;242m     [0m[38;2;166;226;46msockopt[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mioctl[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mlisten[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mread[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mrecv[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mselect[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46msend[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46mshutdown[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, sock‐[0m
+[38;2;248;248;242m     [0m[38;2;166;226;46metpair[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m,  [0m[38;2;166;226;46mwrite[0m[38;2;249;38;114m([0m[38;2;190;132;255m2[0m[38;2;249;38;114m)[0m[38;2;248;248;242m,  [0m[38;2;166;226;46mgetprotoent[0m[38;2;249;38;114m([0m[38;2;190;132;255m3[0m[38;2;249;38;114m)[0m[38;2;248;248;242m,  [0m[38;2;166;226;46maddress_families[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m[38;2;248;248;242m,  [0m[38;2;166;226;46mip[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m[38;2;248;248;242m,  [0m[38;2;166;226;46msocket[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m[38;2;248;248;242m,  [0m[38;2;166;226;46mtcp[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m[38;2;248;248;242m,[0m
+[38;2;248;248;242m     [0m[38;2;166;226;46mudp[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m[38;2;248;248;242m, [0m[38;2;166;226;46munix[0m[38;2;249;38;114m([0m[38;2;190;132;255m7[0m[38;2;249;38;114m)[0m
+
+[38;2;248;248;242m     “An Introductory 4.3BSD Interprocess Communication Tutorial” and “BSD Interprocess Commu‐[0m
+[38;2;248;248;242m     nication Tutorial”, reprinted in UNIX Programmer's Supplementary Documents Volume 1.[0m
+
+[38;2;253;151;31mLinux man-pages 6.19                      2025-10-29                                 socket(2)[0m
+[38;2;131;148;150m───────────────────────────────────────────────────────────────────────────────────────────────[0m
