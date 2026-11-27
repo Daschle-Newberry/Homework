@@ -5,3 +5,4 @@ project2/utility/
 *.dat
 *.data
 *.out
+.obsidian/
