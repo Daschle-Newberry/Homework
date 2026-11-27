@@ -1,6 +1,5 @@
 #include <error.h>
 #include <err.h>
-#include <errno.h>
 #include <string.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -21,7 +20,8 @@ static inline void err_usage() {
 }
 
 static inline void run_client(const char* address) {
-  int socketfd;
+  int socketfd =  -1;
+  int status = 0;
 
   struct addrinfo hints, *actual;
   memset(&hints, 0, sizeof(hints));
@@ -31,27 +31,49 @@ static inline void run_client(const char* address) {
   
   char port_str[6];
   snprintf(port_str, 6, "%d", PORT_NUMBER);
-
+  
   int error = getaddrinfo(address, port_str, &hints, &actual);
-    
+  
   if(error != 0) {
-    errno = error;
-    err(1, "Error");
+    fprintf(stderr, "Error: %s\n", gai_strerror(error));
+    exit(1);
   }
 
-  if((socketfd = socket(actual->ai_family, actual->ai_socktype, 0)) == -1)
-    err(1, "Error");
+  if((socketfd = socket(actual->ai_family, actual->ai_socktype, 0)) == -1) {
+    perror("Error");
+    exit(1);
+  }
 
-  if(connect(socketfd, actual->ai_addr, actual->ai_addrlen))
-    err(1, "Error");
+  if(connect(socketfd, actual->ai_addr, actual->ai_addrlen)) {
+    status = 1;
+    perror("Error");
+    goto cleanup;
+  }
 
   
-  char c; 
-  read(socketfd, &c, 1);
+  char date[DATE_BYTES + 1];
+  date[DATE_BYTES] = '\0';
 
+  int bytes_read = 0;
 
+  while(bytes_read < DATE_BYTES) {
+    int diff = read(socketfd, date + bytes_read, DATE_BYTES - bytes_read);
+    
+    if(diff == -1) {
+      status = 1;
+      perror("Error");
+      goto cleanup;
+    }
+    
+    bytes_read += diff;
+  }
+
+  printf("%s\n", date);
+
+cleanup:
+  close(socketfd);
   freeaddrinfo(actual);
-
+  exit(status);
 }
 
 static void gethostnm(struct sockaddr_in host, size_t len, char name[len]) {
@@ -67,43 +89,53 @@ static void gethostnm(struct sockaddr_in host, size_t len, char name[len]) {
       NI_NUMERICHOST
       );
   
-  if(host_entry != 0) {
-    warnx("Error: %s", gai_strerror(host_entry));
-  };
+  if(host_entry != 0)
+    fprintf(stderr, "Error: %s\n", gai_strerror(host_entry));
+
 }
 
 static inline void handle_client(int fd, struct sockaddr_in client) {
-  
+  int status = 0;
+
   time_t seconds = time(NULL);
   
-  if(seconds == -1)
-    err(1, "Error");
+  if(seconds == -1) {
+    perror("Error");
+    exit(1);
+  }
 
   char* fmtime = ctime(&seconds);
 
-  if(fmtime == NULL)
-    err(1, "Error");
-
-
-  printf("%s\n", fmtime);
-  int left = 0;
-
-  while(left > 0) {
-    int diff = write(fd, fmtime, left);
-
-    if(diff == -1) {
-      
-    }
+  if(fmtime == NULL) {
+    perror("Error");
+    exit(1);
   }
 
 
-  exit(0);
+  int written = 0;
+
+  while(written < DATE_BYTES) {
+    int diff = write(fd, fmtime + written, DATE_BYTES - written);
+
+    if(diff == -1) {
+      perror("Error");
+      status = 1;
+      goto cleanup;
+    }
+
+    written += diff;
+  }
+  
+
+cleanup:
+  close(fd);
+  exit(status);
 }
 
 static inline void handle_connection(int fd, struct sockaddr_in client) {
   pid_t pid;
   if((pid = fork()) == -1) {
-    warn("Error");
+    perror("Error");
     return;
   }
 
@@ -112,7 +144,8 @@ static inline void handle_connection(int fd, struct sockaddr_in client) {
   
   // Forward kill signal to child process
   if(prctl(PR_SET_PDEATHSIG, SIGKILL) == -1) {
-    err(1, "Error");
+    perror("Error");
+    exit(1);
   }
 
   handle_client(fd, client);
@@ -120,11 +153,15 @@ static inline void handle_connection(int fd, struct sockaddr_in client) {
 
 static inline void run_server() {
   int listenfd;
-  if((listenfd = socket(AF_INET, SOCK_STREAM, 0)) == -1)
-    err(1, "Error");
+  if((listenfd = socket(AF_INET, SOCK_STREAM, 0)) == -1) {
+    perror("Error");
+    exit(1);
+  }
   
-  if(setsockopt(listenfd,SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int)))
-    err(1, "Error");
+  if(setsockopt(listenfd,SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int))) {
+    perror("Error");
+    exit(1);
+  }
 
   struct sockaddr_in serv_addr;
 
@@ -133,11 +170,15 @@ static inline void run_server() {
   serv_addr.sin_port = htons(PORT_NUMBER);
   serv_addr.sin_addr.s_addr = htonl(INADDR_ANY);
 
-  if(bind(listenfd, (struct sockaddr*) &serv_addr, sizeof(serv_addr)) < 0)
-    err(1, "Error");
+  if(bind(listenfd, (struct sockaddr*) &serv_addr, sizeof(serv_addr)) < 0) {
+    perror("Error");
+    exit(1);
+  }
 
-  if(listen(listenfd, 1) == -1)
-    err(1, "Error");
+  if(listen(listenfd, 1) == -1) {
+    perror("Error");
+    exit(1);
+  }
 
   int client_count = 0; 
   while(1) {
@@ -148,7 +189,7 @@ static inline void run_server() {
     connectfd = accept(listenfd, (struct sockaddr* ) &client_addr, &length);
 
     if(connectfd == -1) {
-      warn("Error");
+      perror("Error");
       continue;
     }
 
@@ -157,10 +198,13 @@ static inline void run_server() {
     char hostname[NI_MAXHOST];
     gethostnm(client_addr, NI_MAXHOST, hostname);
     printf("%s %d\n", hostname, client_count);
+    fflush(stdout);
 
     handle_connection(connectfd, client_addr);
   }
-    
+
+  close(listenfd);
+  exit(0);
 }
 
 int main(int argc, char const *argv[]){

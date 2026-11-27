@@ -104,12 +104,11 @@ int main(void) {
     words[n++] = strdup(buf);
   }
 
-
-  test_sort(1, words, n);
-  test_sort(2, words, n);
-  test_sort(4, words, n);
-  test_sort(8, words, n);
-  test_sort(16, words, n);
+  for(int threads = 1; threads <= 16; threads += 2) {
+    for(int scale = 16; scale >= 1; scale /= 2) {
+      test_sort(threads, words, n / scale);
+    } 
+  }
 
   for(int i = 0; i < n; i++) {
     free(words[i]);

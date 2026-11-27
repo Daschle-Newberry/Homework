@@ -1,4 +1,4 @@
-CFLAGS = -Wall -Wextra -O0 -g -fsanitize=address -lpthread -lm
+CFLAGS = -Wall -Wextra -O0 -g -lpthread -lm
 
 ARGS = 
 
