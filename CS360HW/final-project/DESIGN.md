@@ -109,6 +109,72 @@ These are commands that can be read from the control line and executed directly 
 #### 5. Server Special Commands
 These are commands that require manual implementation to execute, and errors are handled via the control line. All server commands besides `L` fall into this category.
 
+### General idea
+
+The client command line will function as a standard UNIX shell with added features. To execute a remote command, the shell will look for a `sr` token, followed by commands, followed by a `er` token. Anything between the start and end tokens will be sent to the remote shell.
+
+Each side has it's own parser and execution functions. The biggest difference is that the server will need to pipe input/output from the data line.
+
+The client side has a normal execution function, where it runs a command locally and errors are handled via **stdout** and the executed program. It will also have a remote execution function, that controls the server shell and manages errors from the control line. A third special execution function will be used to execute shell specific commands.
+
+ A user input can be represented list of sequential commands that will each be executed in parallel and piped together. We will represent a command using a `cmd_obj`. The `cmb_obj` contains information about the command type (`cmd_type`), it's input and output file descriptors, cmd name, and arguments. The cmd_type will determine how the command is executed.
+
+``` c
+enum cmd_type {
+	REMOTE_EXECUTE,
+	LOCAL_EXECUTE,
+	SPECIAL_LOCAL_EXECUTE	
+};
+
+struct _cmd_obj {
+	cmd_type type;
+	int fds[2];
+	union {
+		struct {
+		char cmd[256];
+		char (*args)[256];
+		}
+		char* cmd_set[1024];
+	} cmd_spec;
+} cmd_obj;
+
+
+cmds = [
+{.cmd_type = REMOTE_EXECUTE, [-1, 3], .cmd_spec = { .cmd_set = "ls -l" }, // sr ls -l er
+{.cmd_type = LOCAL_EXECUTE, [4, 5], "grep", ["grep", ""text""]} // grep "txt"
+{.cmd_type = LOCAL_EXECUTE, [5, 1], "more",  ["more", "-20"]} // more -20
+]
+
+fshell_remote_execute(cmds[0]);
+fshell_local_execute(cmds[1]);
+fshell_local_executre(cmds[2]);
+
+```
+
+
+### Command to Execution Pipeline
+
+A command entered by the user (client side) will follow `Lex -> Preprocess -> Parse -> Pipe -> Execute`.
+
+#### 1. Lexer and Preprocessor
+The lexer will turn the input string into a list of tokens, classified as `WORD`, `PIPE`, or `PAREN`.
+
+Given the input string `(ls -l) | more -20` the lexer will produce:
+
+`['(', 'ls', '-l', ')', '|', 'more', '-20']`
+
+Given the input string `(ls -l) | more -20` the lexer will produce:
+
+with classifications:
+`[PAREN, WORD, WORD, PAREN, PIPE, WORD, WORD]`
+#### 2. Preprocessor
+The preprocessor will take the lexer's tokens and check for `WORD`s for aliases. If one is found, the alias is lexed and spliced into the 
+
+#### 1. Parse
+Parsing will:
+- Alias commands (`ls` => `ls -l`, `rls`=>  `sr ls -l er`
+- 
+
 
 
 #### Thoughts
@@ -138,4 +204,93 @@ In a command chain, only one `remote ... >` section can be present.
 
 
 `remote L` > `more -20`
+
+### Local Shell
+
+Each client shell function will print errors to stdout at the call site and return an error sentinel to callers so they can exit the subroutine gracefully.
+
+#### `int fshell_client_exec(char* cmd)`
+
+Executes a command. This the top level entry point for running `fshell` commands.  The control flow is:
+1. Parse CMD
+2. Create pipes if needed
+3. Create data line if needed
+4. Execute commands locally and request remote execution
+
+##### Psuedocode
+```
+fshell_client_exec(cmd) 
+	tokens = fshell_client_parse(cmd)
+	
+	pipes = []
+	
+	// Create pipes	
+	for token in tokens:
+		if token remote out pipe:
+			add fshell_client_remote_pipe() add -1
+		if token remote out pipe:
+			add -1 add fshell_client_remote_pipe()
+		if token pipe:
+			pipes add pipe()
+	
+	pipes add at 0: STDIN
+	pipes add at end: STDOUT
+	
+	// At this point, pipes is at least [STDIN, STDOUT]
+	
+	out_index = 1
+	
+	for token, token_index in tokens:
+		if token remote pipe or pipe:
+			continue
+		
+		if token 'sr':
+			end_index = find 'er'
+			fshell_remote_exec(tokens[sr], end_index - token_index)
+			out_index += 2
+			advance to end_index + 1
+		
+		// Local commands
+		
+		
+		
+		
+		
+	
+		
+		
+		
+	
+	
+
+
+```
+
+
+Each command is a CMD object. It contains it's stdin and stdout fd. Remote commands ALWAYS execute with a data line active, created WITHIN the fshell_client_remote_exec() function. By default, this command will forward the data line output to the stored output in the command object.
+
+
+Example:
+
+	
+
+#### `char** fshell_client_parse(char* cmd)`
+
+Takes a string based cmd and breaks it into individual command line arguments for `fshell` to execute. Aliases are also applied here. The parser enforces command rules, for example the parsed command can only have one remote pipe `>` and if a remote pipe exists after a normal command, it must be the last command. Null indicates failure. The token array is null terminated
+
+Examples:
+
+`cd foo/bar` => `{'cd', 'foo/bar'}`
+`rcd foo/bar`=> `{'remote', 'Cfoo/bar'}`
+`ls`=> `{'ls', '-l', '|', 'more', '-20'}`
+`rls`=> `{'remote', 'L', '>', 'more', '-20'}`
+
+#### `void fshell_client_exec(char* cmd, char** params, int in, int out)`
+
+Acts like a wrapper around exec and handles assigning `stdin` and `stdout`
+
+#### `int fshell_client_remote_pipe()`
+Creates a data line by calling the `D` command on the server, -1 indicates failure.
+
+
 
