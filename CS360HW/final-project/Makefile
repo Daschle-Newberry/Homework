@@ -1,18 +1,26 @@
+
 CFLAGS = -fsanitize=address -Wall -Wextra -O0 -g -lm
 
-ARGS = 
+SRCDIR = src
+BUILDDIR = build
 
-assignment8: assignment8.o
+
+all: $(BUILDDIR) $(BUILDDIR)/myftpserve $(BUILDDIR)/myftp
+
+$(BUILDDIR):
+	mkdir $(BUILDDIR)
+
+$(BUILDDIR)/myftp: $(BUILDDIR)/myftp.o
 	cc $(CFLAGS) $^ -o $@
 
-%.o : %.c
+$(BUILDDIR)/myftpserve: $(BUILDDIR)/myftpserve.o
+	cc $(CFLAGS) $^ -o $@
+
+$(BUILDDIR)/%.o : $(SRCDIR)/%.c
 	cc $(CFLAGS) -c $< -o $@
 
-run: assignment8
-	./assignment8 $(ARGS)
-
 clean:
-	rm *.o assignment8
+	rm -rf $(BUILDDIR)
 
 
 
