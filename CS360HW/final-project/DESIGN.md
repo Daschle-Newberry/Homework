@@ -81,6 +81,28 @@ The server commands are the following:
 All commands should acknowledge with `A` or `E<error>`
 ## DESIGN AND NOTES
 ---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# Failed Design
+---
 ### Commands
 There are five categories of commands that require different parsing and executing
 
@@ -180,6 +202,16 @@ Execution operates on the finalized CMD array, and each command is ran in parall
 - Remote Execution -> `fshell_execute_remote()`
 - Local Execution -> `fshell_execute_local()`
 - Local Special Execution -> `fshell_execute_local_special()`
+
+
+
+
+
+
+
+
+
+
 
 
 

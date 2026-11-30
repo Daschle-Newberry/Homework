@@ -17,13 +17,9 @@
 #include "myftp.h"
 
 #define MAX_TOKEN_SIZE 256
-typedef enum token_type {
-  TK_DELIM,
-  TK_PIPE,
-  TK_WORD
-} token_type;
 
-typedef enum lex_err { LX_OK = 0, LX_NOMEM, LX_TOOLONG } lex_err;
+typedef enum _lex_err { LX_OK = 0, LX_NOMEM, LX_TOOLONG } lex_err;
+typedef enum _fs_err  { FS_OK = 0, FS_WARN,  FS_FATAL   } fs_err;
 
 typedef struct _config {
   char* address;
@@ -32,15 +28,10 @@ typedef struct _config {
   int   i_debug; // interpreter debug
 } config;
 
-typedef struct _token {
-  token_type type;
-  char value[MAX_TOKEN_SIZE + 1];
-} token;
-
 typedef struct _lex {
   size_t cap;
   size_t n;
-  token* tokens;
+  char (*tokens)[MAX_TOKEN_SIZE + 1];
 } lex;
 
 [[noreturn]] void fshell_abort() {
@@ -119,29 +110,11 @@ done:
   return socketfd;
 }
 
-static void eat_whitespace(char** raw) {
-  while(**raw != '\0') {
-    if(isspace(**raw) || **raw == '\n') (*raw)++;
-    else return;
-  }
-}
-
-static int isnull(char c) {
-  return c == '\0';
-}
-static int isdelim(char c) {
-  return c == '(' || c == ')';
-}
-
-static int ispipe(char c) {
-  return c == '|';
-}
-
-static lex* lx_create() {
+static lex_err lx_create(lex** out) {
   lex* lx = malloc(sizeof(lex));
 
   if(lx == NULL)
-    return NULL;
+    return LX_NOMEM;
 
   lx->n = 0;
   lx->cap = 1;
@@ -149,61 +122,50 @@ static lex* lx_create() {
 
   if(lx->tokens == NULL) {
     free(lx);
-    return NULL;
+    return LX_NOMEM;
   }
 
-  return lx;
+  *out = lx;
+  return LX_OK;
 }
 
 // In case we need custom destructor in the future
-static void lex_destroy(lex* lex) {
+static void lx_destroy(lex* lex) {
   free(lex);
+}
+
+static char* lx_strerr(lex_err err) {
+  static char* errors_strings[] = {
+    [LX_OK] = "Ok",
+    [LX_NOMEM] = "No memory",
+    [LX_TOOLONG] = "Token too long"
+  };
+
+  return errors_strings[err];
 }
 
 static void lx_print(lex* lx) {
   printf("[");
   for(size_t i = 0; i < lx->n; i++) {
-    token tk = lx->tokens[i];
-    printf("%s", tk.value);
-    if(i != lx->n - 1) {
-      printf(", ");
-    }
-  }
-  printf("]\n[");
-  for(size_t i = 0; i < lx->n; i++) {
-    token tk = lx->tokens[i];
-    size_t n = strlen(tk.value);
-
-    char token_c;
-    switch(tk.type) {
-      case(TK_DELIM): token_c = 'D'; break;
-      case(TK_PIPE):  token_c = 'P'; break;
-      case(TK_WORD):  token_c = 'W'; break;
-    }
-    
-    printf("%-*c", (int) n, token_c);
-
+    printf("%s", lx->tokens[i]);
     if(i != lx->n - 1) {
       printf(", ");
     }
   }
   printf("]\n");
-} 
+}
+
 static lex_err lx_add_token(
     lex* lx, 
-    token_type type, 
     size_t n, 
-    const char value[n],
-    size_t at
+    const char value[n]
   ) {
   if(n > MAX_TOKEN_SIZE)
     return LX_TOOLONG;
 
-  assert(at <= lx->n);
-
   if(lx->n + 1 >= lx->cap) {
     size_t new_cap = lx->cap * 2;
-    token* new = realloc(lx->tokens, new_cap * sizeof(lx->tokens[0]));
+    char (*new)[] = realloc(lx->tokens, new_cap * sizeof(lx->tokens[0]));
 
     if(new == NULL)
       return LX_NOMEM;
@@ -212,86 +174,57 @@ static lex_err lx_add_token(
     lx->cap = new_cap;
   }
   
-  // Shift everything after the insert position down by one space
-  memmove(&(lx->tokens[at + 1]), &(lx->tokens[at]), (lx->n - at) * sizeof(lx->tokens[0]));
-  
-  lx->tokens[at].type = type;
-
-  memcpy(lx->tokens[at].value, value, n);
-  lx->tokens[at].value[n] = '\0';
-  
+  memcpy(lx->tokens[lx->n], value, n);
+  lx->tokens[lx->n][n] = '\0';
   lx->n++;
   return LX_OK;
 }
 
 static lex_err lx_process_token(lex* lx, char** raw) {
-  // Tokens:
-  // [(, )]    -> TK_DELIM
-  // [|]       -> TK_PIPE
-  // [a-zA-z]* -> TK_WORD
+  while(**raw != '\0' && isspace(**raw)) (*raw)++;
 
-  eat_whitespace(raw); 
   if(**raw == '\0') return LX_OK;
 
   char* start = *raw;
-  token_type type;
-  
-  if(isdelim(**raw)) {
-    type = TK_DELIM;
-    (*raw)++;
-  } 
-  else if(ispipe(**raw)) {
-    type = TK_PIPE;
-    (*raw)++;
-  } else {
-    type = TK_WORD;
-    char c = **raw;
-    while(!isnull(c) && !isspace(c) && !isdelim(c) && !ispipe(c))
-      c = *(++(*raw));
-  }
-  
+  while(**raw != '\0' && !isspace(**raw)) (*raw)++;
+
   ptrdiff_t n = *raw - start;
-  lex_err res = lx_add_token(lx, type, n, start, lx->n);
-  
+  lex_err res = lx_add_token(lx, n, start);
+  (*raw)++;
+
   return res;
 }
 
-lex* lx_tokenize(char* raw) {
-  lex* lx = lx_create();
-  if(lx == NULL) {
-    warnx("Error while tokenizing");
-    return NULL;
-  }
-  
+lex_err lx_tokenize(lex* lx, char* raw) {
   lex_err res;
   while(*raw != '\0') {  
     if((res = lx_process_token(lx, &raw)) != LX_OK)
       break;
   }  
-  
-  // TO-DO: Replace with proper error to string
-  if(res != LX_OK) {
-    char* err_str;
-    
-    if(res == LX_NOMEM) err_str = "No memory";
-    else err_str = "One or more tokens too long";
-    
-    warnx("Error while tokenizing: %s", err_str);
-    free(lx);
-    return NULL;
-  }
 
-  return lx;
+  return res;
 }
 
-static void fshell_execute(config* cfg, char* line) {
-  lex* lex = lx_tokenize(line);
-  if(lex == NULL) return;
+static fs_err fshell_execute(config* cfg, char* line) {
+  lex* lx;
+  lex_err err = lx_create(&lx);
 
-  DEBUG(cfg->i_debug, lx_print, lex);
+  if(err != LX_OK) {
+    warnx("Error creating lexer: %s\n", lx_strerr(err));
+    return FS_WARN;
+  }
+
+  err = lx_tokenize(lx, line);
   
+  if(err != LX_OK) {
+    warnx("Error tokenizing line: %s\n", lx_strerr(err));
+    return FS_WARN;
+  }
 
-  lex_destroy(lex);
+  DEBUG(cfg->i_debug, lx_print, lx);
+  
+  lx_destroy(lx);
+  return FS_OK;
 }
 
 static int input(char* prompt, char** out) {
@@ -337,16 +270,21 @@ int main(int argc, char** argv) {
   }
 
   
-  int control = fshell_client_init_connection(&cfg);
+  //int control = fshell_client_init_connection(&cfg);
 
-  if(control == -1)
-    fshell_abort();
+  //if(control == -1)
+    //fshell_abort();
 
   int n;
   char* line;
+  fs_err res;
   while((n = input("FSHELL>", &line)) != 0) {
-    write(control, line, strlen(line));
-    fshell_execute(&cfg, line);
+    //write(control, line, strlen(line));
+    res = fshell_execute(&cfg, line);
+
+    if(res == FS_FATAL)
+      fshell_abort();
+
   }
   
   if(n == -1) {
