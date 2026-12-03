@@ -42,12 +42,17 @@ typedef struct _session {
 } session;
 
 typedef char token[MAX_TOKEN_SIZE + 1];
-
 typedef struct _lex {
   size_t cap;
   size_t n;
   token* tokens;
 } lex;
+
+
+typedef struct _cmd_obj {
+  char* cmd;
+  char** args;
+} cmd_obj;
 
 [[noreturn]] void fshell_abort() {
   errx(EXIT_FAILURE, "ABORT");
@@ -231,17 +236,85 @@ lex_err lx_tokenize(lex* lx, char* raw) {
   return res;
 }
 
-// Runs the command specified by cmd with args specified by args and returns
-// the child PID
-[[noreturn]] static pid_t exec_io(char* cmd, char** args, int fdin, int fdout) { 
-  if(dup2(fdin, STDIN_FILENO) == -1) {
-    err(1, "Child Process Error: dup2");
+// Reference for function from https://git.kernel.org/pub/scm/utils/dash/dash.git/tree/src/eval.c
+static fs_err fshell_exec_pipe(size_t len, cmd_obj cmds[len]) {
+  // TO-DO: Error handling
+  int io[2];
+  int prev_out = -1; 
+  pid_t* pids = NULL;
+  size_t procs = 0;
+  fs_err status = FS_OK;
+
+  pids = malloc(len * sizeof(pid_t));
+  
+  if(pids == NULL) {
+    warn("malloc");
+    return FS_FATAL;
   }
-  if(dup2(fdout, STDOUT_FILENO) == -1) {
-    err(1, "Child Process Error: dup2");
+
+  for(size_t i = 0; i < len; i++) {
+    io[0] = -1, io[1] = -1;
+
+    if(i != len - 1) {
+      if(pipe(io) == -1) {
+        warn("pipe");
+        status = FS_WARN;
+        break;
+      }
+    }
+
+    pid_t pid = fork();
+
+    if(pid == 0) {
+      if(io[1] >= 0) {
+        CHECK_EXIT(close, io[0]);
+        CHECK_EXIT(dup2, io[1], STDOUT_FILENO);
+        CHECK_EXIT(close, io[1]);
+      }
+
+      if(prev_out >= 0) {
+        CHECK_EXIT(dup2, prev_out,STDIN_FILENO);
+        CHECK_EXIT(close, prev_out);
+      }
+      
+      CHECK_EXIT(execvp, cmds[i].cmd, cmds[i].args);
+      /* No return */
+    }
+
+    pids[procs++] = pid;
+
+    if(prev_out >= 0) {
+      if(close(prev_out) == -1) {
+        warn("close");
+        status = FS_WARN;
+        break;
+      }
+    }
+
+    prev_out = io[0];
+
+    if(io[1] >= 0 && close(io[1]) == -1) {
+      warn("close");
+      status = FS_WARN;
+      break;
+    }
   }
-  execvp(cmd, args);
-  err(1, "Child Process Error: execvp");
+
+
+  if(close(io[0]) == -1 && errno != EBADF) warn("close");
+  if(close(io[1]) == -1 && errno != EBADF) warn("close");
+  if(close(prev_out) == -1 && errno != EBADF) warn("close");
+
+  if(status != FS_OK) {
+    for(size_t i = 0; i < procs; i++)
+      kill(pids[i], SIGTERM);
+  }
+
+  for(size_t i = 0; i < len; i++)
+    waitpid(pids[i], NULL, 0);
+
+  free(pids);
+  return FS_OK;
 }
 
 static fs_err fshell_cd(
@@ -273,66 +346,14 @@ static fs_err fshell_ls(
     token* argv
     ) 
 { 
-  fs_err status = FS_OK;
-  pid_t ls;
-  pid_t more;
-  int fd[2];
+  cmd_obj cmds[] = { 
+    { .cmd = "ls",   .args = (char *[]){"ls", "-l", NULL}},
+    { .cmd = "more", .args = (char *[]){"-20", NULL } },
+  };
 
-  if(pipe(fd) == -1) {
-    warn("Error running commandi");
-    return FS_WARN;
-  }
+  fshell_exec_pipe(1, cmds);
 
-  int m_in = fd[0], l_out = fd[1];
-  
-  ls = fork();
-  if(ls == -1) {
-    warn("Error running command: fork");
-    return FS_WARN;
-  }
-
-  if(ls == 0) {
-    if(close(m_in) == -1) {
-      err(1, "Child Process Error: close");
-    }
-    exec_io("ls", (char*[]){"ls", "-l", NULL}, STDIN_FILENO, l_out);
-  }
-  
-  more = fork();
-  if(more == -1) {
-    warn("Error running command: fork");
-    status = FS_WARN;
-  }
-  
-  if(more == 0) {
-    if(close(l_out) == -1) {
-      err(1, "Child Process Error: close");
-    }
-    exec_io("more", (char*[]){"more", "-1", NULL}, m_in, STDOUT_FILENO);
-  }
-
-  if(close(m_in) == -1) {
-    warn("Error running command: close");
-    status = FS_WARN;
-  }
-
-  if(close(l_out) == -1) {
-    warn("Error running command: close");
-    status = FS_WARN;
-  }
-
-  if(waitpid(ls, NULL, 0) == -1) {
-    warn("Error running command: waitpid");
-    status = FS_WARN;
-  }
-
-  if(more != -1 && waitpid(more, NULL, 0) == -1) {
-    warn("Error running command: waitpid");
-    status = FS_WARN;
-  }
-
-  DEBUG(cfg->debug, puts, "Command Finished");
-  return status; 
+  return FS_OK; 
 }
 
 static fs_err fshell_rls(
