@@ -21,9 +21,8 @@
 #define MAX_TOKEN_SIZE 256
 
 typedef enum _lex_err { LX_OK = 0, LX_NOMEM, LX_TOOLONG } lex_err;
-typedef enum _fs_err  { FS_OK = 0,  FS_EXIT, FS_WARN, FS_FATAL } fs_err;
+typedef enum _fs_err  { FS_OK = 0,  FS_EXIT, FS_FAIL, FS_FATAL } fs_err;
 typedef enum _conn_err_src { CONN_OK = 0, CONN_GAI, CONN_ERRNO } conn_err_src;
-typedef enum _cmd_type { CMD_CD = 0, CMD_RCD, CMD_LS, CMD_RLS, CMD_GET, CMD_PUT, CMD_EXIT, CMD_UKN } cmd_type;
 
 typedef struct _conn_err {
   conn_err_src src;
@@ -37,6 +36,12 @@ typedef struct _config {
   int   i_debug; // interpreter debug
 } config;
 
+typedef struct _resp {
+  char type;
+  size_t content_len;
+  char* contents;
+} resp;
+
 typedef struct _session {
   int control;
 } session;
@@ -48,17 +53,16 @@ typedef struct _lex {
   token* tokens;
 } lex;
 
-
 typedef struct _cmd_obj {
   char* cmd;
   char** args;
 } cmd_obj;
 
-[[noreturn]] void fshell_abort() {
-  errx(EXIT_FAILURE, "ABORT");
-}
 
-const char* conn_strerror(conn_err e) {
+
+
+/* ********************* CONNECTION HELPER FUNCTIONS ********************* */
+static const char* conn_strerror(conn_err e) {
   switch(e.src) {
     case(CONN_OK): return "Ok";
     case(CONN_GAI): return gai_strerror(e.code);
@@ -109,16 +113,17 @@ done: ;
   return status;
 }
 
-conn_err init_connection(config* cfg, int* out_fd) {
+static conn_err init_connection(char* address, char* port, int* out_fd) {
   int socketfd =  -1;
   conn_err res = {.src = CONN_OK, .code = 0};
   struct addrinfo hints, *actual;
   memset(&hints, 0, sizeof(hints));
   
+  
   hints.ai_socktype = SOCK_STREAM;
   hints.ai_family = AF_INET;
  
-  int error = getaddrinfo(cfg->address, cfg->port, &hints, &actual);
+  int error = getaddrinfo(address, port, &hints, &actual);
   
   if(error != 0)
     return (conn_err) {.src = CONN_GAI, .code = error};
@@ -140,6 +145,80 @@ done:
   return res;
 }
 
+/* ********************* MISC HELPER FUNCTIONS ********************* */
+char* socket_read_all(int socket, char delim) {
+  size_t cap = 128;
+  char* buf = malloc(cap);
+  if(buf == NULL)
+    return NULL;
+  
+  size_t fr = 127;
+  size_t total_bytes = 0;
+  ssize_t bytes = 0;
+
+  while(1) {
+    bytes = read(socket, buf + total_bytes, fr);
+
+    if(bytes == -1)
+      goto fail;
+    
+    if(bytes == 0) {
+      errno = ECONNRESET;
+      goto fail;
+    }
+
+    total_bytes += bytes;
+    fr -= bytes;
+
+    if(buf[total_bytes - 1] == delim)
+      break;
+    
+
+    if(fr == 0) {
+      size_t new_cap = cap * 2;
+      char* new_buf = realloc(buf, sizeof(*buf) * new_cap);
+      if(new_buf == NULL) {
+        free(buf);
+        return NULL;
+      }
+
+      cap = new_cap;
+      buf = new_buf;
+      fr = cap - total_bytes;
+    }
+  }
+  
+  buf[total_bytes - 1] = '\0';
+
+  return buf;
+fail:
+  free(buf);
+  return NULL;
+}
+
+int socket_write_all(int socket, char* str, size_t n, char delim) {
+  size_t left = n;
+  ssize_t written;
+  while(1) {
+    // TO-DO: Use send instead of write to avoid SIGPIPE
+    written = write(socket, str, left);
+      
+    if(written <= 0)
+      return -1;
+    
+    left -= written;
+
+    if(left == 0)
+      break;
+  }
+
+  write(socket, &delim, 1);
+
+  return 0;
+}
+
+
+/* ********************* LEXER FUNCTIONS ********************* */
 static lex_err lx_create(lex** out) {
   lex* lx = malloc(sizeof(lex));
 
@@ -159,7 +238,6 @@ static lex_err lx_create(lex** out) {
   return LX_OK;
 }
 
-// In case we need custom destructor in the future
 static void lx_destroy(lex* lex) {
   free(lex->tokens);
   free(lex);
@@ -236,9 +314,53 @@ lex_err lx_tokenize(lex* lx, char* raw) {
   return res;
 }
 
-// Reference for function from https://git.kernel.org/pub/scm/utils/dash/dash.git/tree/src/eval.c
-static fs_err fshell_exec_pipe(size_t len, cmd_obj cmds[len]) {
-  // TO-DO: Error handling
+
+/* ********************* SHELL HELPER FUNCTIONS ********************* */
+[[noreturn]] void fshell_abort() {
+  errx(EXIT_FAILURE, "ABORT");
+}
+
+fs_err fshell_send_server_cmd(const config* cfg, const session* ssn, char cmd, char* arg) {
+  fs_err status = FS_OK;
+  size_t cmd_len = 1;
+  char* full_cmd = &cmd;
+
+  if(arg != NULL) {
+    cmd_len = strlen(arg) + 1;
+    full_cmd = malloc(cmd_len);
+
+    if(full_cmd == NULL) {
+      warn("malloc");
+      return FS_FAIL;
+    }
+
+    full_cmd[0] = cmd;
+    memcpy(full_cmd + 1, arg, cmd_len - 1);
+  }
+  
+  
+  int res = socket_write_all(ssn->control, full_cmd, cmd_len, '\n');
+  if(res == -1) {
+    if(errno == ECONNRESET) {
+      warnx("Error sending command: socket closed unexpectedly");
+      status = FS_FATAL;
+    } else {
+      warn("Error sending command");
+      status = FS_FAIL;
+    }
+  }
+
+  if(arg != NULL) free(full_cmd);
+  return status;
+}
+
+
+static fs_err fshell_exec_pipe(
+    size_t len, 
+    cmd_obj cmds[len], 
+    int fd_in, 
+    int fd_out
+) {
   int io[2];
   int prev_out = -1; 
   pid_t* pids = NULL;
@@ -258,7 +380,7 @@ static fs_err fshell_exec_pipe(size_t len, cmd_obj cmds[len]) {
     if(i != len - 1) {
       if(pipe(io) == -1) {
         warn("pipe");
-        status = FS_WARN;
+        status = FS_FAIL;
         break;
       }
     }
@@ -266,17 +388,21 @@ static fs_err fshell_exec_pipe(size_t len, cmd_obj cmds[len]) {
     pid_t pid = fork();
 
     if(pid == 0) {
-      if(io[1] >= 0) {
-        CHECK_EXIT(close, io[0]);
-        CHECK_EXIT(dup2, io[1], STDOUT_FILENO);
-        CHECK_EXIT(close, io[1]);
+      int out = io[1] >= 0 ? io[1] : fd_out;
+      int in = prev_out >= 0 ? prev_out : fd_in;
+
+      if(out != STDOUT_FILENO) {
+        CHECK_EXIT(dup2, out, STDOUT_FILENO);
+        CHECK_EXIT(close, out);
       }
 
-      if(prev_out >= 0) {
-        CHECK_EXIT(dup2, prev_out,STDIN_FILENO);
-        CHECK_EXIT(close, prev_out);
+      if(in != STDIN_FILENO) {
+        CHECK_EXIT(dup2, in, STDIN_FILENO);
+        CHECK_EXIT(close, in);
       }
-      
+
+      if(io[1] >= 0) CHECK_EXIT(close, io[0]);
+            
       CHECK_EXIT(execvp, cmds[i].cmd, cmds[i].args);
       /* No return */
     }
@@ -286,7 +412,7 @@ static fs_err fshell_exec_pipe(size_t len, cmd_obj cmds[len]) {
     if(prev_out >= 0) {
       if(close(prev_out) == -1) {
         warn("close");
-        status = FS_WARN;
+        status = FS_FAIL;
         break;
       }
     }
@@ -295,7 +421,7 @@ static fs_err fshell_exec_pipe(size_t len, cmd_obj cmds[len]) {
 
     if(io[1] >= 0 && close(io[1]) == -1) {
       warn("close");
-      status = FS_WARN;
+      status = FS_FAIL;
       break;
     }
   }
@@ -310,35 +436,101 @@ static fs_err fshell_exec_pipe(size_t len, cmd_obj cmds[len]) {
       kill(pids[i], SIGTERM);
   }
 
-  for(size_t i = 0; i < len; i++)
-    waitpid(pids[i], NULL, 0);
+  for(size_t i = 0; i < len; i++) {
+    if(waitpid(pids[i], NULL, 0) == -1) {
+      warn("waitpid");
+      status = FS_FAIL;
+    }
+  }
 
   free(pids);
   return FS_OK;
 }
 
-static fs_err fshell_cd(
-    const config* cfg, 
-    const session* ssn, 
-    int argc, 
-    token* argv
-    ) 
-{ 
+static fs_err fshell_get_resp(const config* cfg, const session* ssn, resp* resp_out) {
+  fs_err status = FS_FAIL;
+  char* raw = socket_read_all(ssn->control, '\n');
 
-  return FS_OK; 
+  if(raw == NULL) {
+    if(errno == ECONNRESET) {
+      warn("Error getting response: socket closed unexpectedly");
+      return FS_FATAL;
+    } else {
+      warn("Error getting response");
+      return FS_FAIL;
+    }
+  }
+
+  DEBUG(cfg->debug, printf, "Read raw string: \"%s\"\n", raw);
+
+  size_t resp_len = strlen(raw);
+  if(resp_len < 1) {
+    warnx("Error reading response: Response empty");
+    status = FS_FAIL;
+    goto fail;
+  }
+
+  char resp_type = raw[0];
+
+  if(resp_type != 'A' && resp_type != 'E') {
+    warnx("Error reading response: Unknown response type: %c", resp_type);
+    status = FS_FAIL;
+    goto fail;
+  }
+  
+  memmove(raw, raw + 1, resp_len);
+  
+  *resp_out = (resp) {
+    .type = resp_type,
+    .content_len = resp_len - 1,
+    .contents = raw
+  };
+
+  DEBUG(
+      cfg->debug, 
+      printf, 
+      "Built response object: { .type = %c, .content_len = %lu, .contents = %s }\n", 
+      resp_type,
+      resp_len,
+      raw
+      );
+  
+  return FS_OK;
+
+fail:
+  free(raw);
+  return status;
 }
 
-static fs_err fshell_rcd(
-    const config* cfg, 
-    const session* ssn, 
-    int argc, 
-    token* argv
-    ) 
-{ 
-  puts("RUNNING RCD\n"); 
-  return FS_OK; 
+static fs_err fshell_create_data_line(const config* cfg, const session* ssn, int* out_fd) { 
+  fs_err status = FS_OK;
+  resp response = { .contents = NULL };
+
+  DEBUG(cfg->debug, puts, "Data line: Requesting data line");
+  if((status = fshell_send_server_cmd(cfg, ssn, 'D', NULL) != FS_OK))
+    return status;
+
+  DEBUG(cfg->debug, puts, "Data line: Fetching request response");
+  if((status = fshell_get_resp(cfg, ssn, &response)) != FS_OK)
+    return status;
+  
+  DEBUG(cfg->debug, printf, "Data line: Attempting to connect to dataline at port %s\n", response.contents);
+  int out;
+  conn_err e;
+  if((e = init_connection(cfg->address, response.contents, &out)).src != CONN_OK) {
+    warnx("Error connecting to dataline: %s", conn_strerror(e));
+    status = FS_FAIL;
+    goto done;
+  }
+
+  *out_fd = out;
+
+done:
+  free(response.contents);
+  return status;
 }
 
+/* ********************* BUILTIN SHELL FUNCTIONS ********************* */
 static fs_err fshell_ls(
     const config* cfg, 
     const session* ssn, 
@@ -347,13 +539,11 @@ static fs_err fshell_ls(
     ) 
 { 
   cmd_obj cmds[] = { 
-    { .cmd = "ls",   .args = (char *[]){"ls", "-l", NULL}},
-    { .cmd = "more", .args = (char *[]){"-20", NULL } },
+    { .cmd = "ls",   .args = (char *[]){"ls", "-l", NULL }},
+    { .cmd = "more", .args = (char *[]){"-20", NULL }},
   };
 
-  fshell_exec_pipe(1, cmds);
-
-  return FS_OK; 
+  return fshell_exec_pipe(2, cmds, STDIN_FILENO, STDOUT_FILENO);
 }
 
 static fs_err fshell_rls(
@@ -362,52 +552,36 @@ static fs_err fshell_rls(
     int argc, 
     token* argv
     ) 
-{ 
-  puts("RUNNING RLS\n"); 
-  return FS_OK; 
-}
+{
+  (void) argv;
+  (void) argc;
 
-static fs_err fshell_get(
-    const config* cfg, 
-    const session* ssn, 
-    int argc, 
-    token* argv
-    ) 
-{ 
-  puts("RUNNING GET\n"); 
-  return FS_OK; 
-}
+  fs_err status = FS_OK;
+  resp response = { .contents = NULL };
+  int dl = -1;
 
-static fs_err fshell_put(
-    const config* cfg, 
-    const session* ssn, 
-    int argc, 
-    token* argv
-    ) 
-{ 
-  puts("RUNNING PUT\n"); 
-  return FS_OK; 
-}
+  if((status = fshell_create_data_line(cfg, ssn, &dl)) != FS_OK)
+    return status;
+  
+  if((status = fshell_send_server_cmd(cfg, ssn, 'L', NULL)) != FS_OK)
+    goto done;
 
-static fs_err fshell_exit(
-    const config* cfg, 
-    const session* ssn, 
-    int argc, 
-    token* argv
-    ) 
-{ 
-  puts("RUNNING EXIT\n"); 
-  return FS_EXIT; 
-}
-static cmd_type parse_cmd(char* cmd) {
-  if(strcmp(cmd, "cd") == 0)   return CMD_CD;
-  if(strcmp(cmd, "rcd") == 0)  return CMD_RCD;
-  if(strcmp(cmd, "ls") == 0)   return CMD_LS;
-  if(strcmp(cmd, "rls") == 0)  return CMD_RLS;
-  if(strcmp(cmd, "get") == 0)  return CMD_GET;
-  if(strcmp(cmd, "put") == 0)  return CMD_PUT;
-  if(strcmp(cmd, "exit") == 0) return CMD_EXIT;
-  else return CMD_UKN;
+  if((status = fshell_get_resp(cfg, ssn, &response)) != FS_OK)
+    goto done;
+
+  if(response.type == 'E') {
+    warnx("Server failed on request: %s\n", response.contents);
+    status = FS_FAIL;
+    goto done;
+  }
+
+  cmd_obj cmd = { .cmd = "more", .args = (char*[]) { "more", "-20", NULL }};
+  status = fshell_exec_pipe(1, &cmd, dl, STDOUT_FILENO);
+  
+done:
+  close(dl);
+  free(response.contents);
+  return status; 
 }
 
 static fs_err fshell_execute(const config* cfg, session* ssn, char* line) {
@@ -417,12 +591,12 @@ static fs_err fshell_execute(const config* cfg, session* ssn, char* line) {
 
   if((lx_err = lx_create(&lx)) != LX_OK) {
     warnx("Error creating lexer: %s\n", lx_strerr(lx_err));
-    return FS_WARN;
+    return FS_FAIL;
   }
 
   if((lx_err = lx_tokenize(lx, line)) != LX_OK) {
     warnx("Error tokenizing line: %s\n", lx_strerr(lx_err));
-    status = FS_WARN;
+    status = FS_FAIL;
     goto done;
   }
 
@@ -431,17 +605,11 @@ static fs_err fshell_execute(const config* cfg, session* ssn, char* line) {
   // Case where there is no command
   if(lx->n == 0) goto done;  
 
-  switch(parse_cmd(lx->tokens[0])) {
-    case CMD_CD:   status = fshell_cd  (cfg, ssn, lx->n, lx->tokens); break; 
-    case CMD_RCD:  status = fshell_rcd (cfg, ssn, lx->n, lx->tokens); break; 
-    case CMD_LS:   status = fshell_ls  (cfg, ssn, lx->n, lx->tokens); break; 
-    case CMD_RLS:  status = fshell_rls (cfg, ssn, lx->n, lx->tokens); break; 
-    case CMD_GET:  status = fshell_get (cfg, ssn, lx->n, lx->tokens); break; 
-    case CMD_PUT:  status = fshell_put (cfg, ssn, lx->n, lx->tokens); break; 
-    case CMD_EXIT: status = fshell_exit(cfg, ssn, lx->n, lx->tokens); break; 
-    case CMD_UKN:
-      warnx("Unknown Command: %s", lx->tokens[0]);
-      status = FS_WARN;
+  if(strcmp(lx->tokens[0], "ls") == 0)  status = fshell_ls(cfg, ssn, lx->n, lx->tokens);
+  else if(strcmp(lx->tokens[0], "rls") == 0)  status = fshell_rls(cfg, ssn, lx->n, lx->tokens);
+  else {
+    warnx("Unknown Command: %s", lx->tokens[0]);
+    status = FS_FAIL;
   }
    
 done:
@@ -461,7 +629,6 @@ static int input(char* prompt, char** out) {
   // Downcast to int here to allow for -1 on error
   return n;
 }
-
 
 int main(int argc, char** argv) {
   if(argc < 2)
@@ -495,7 +662,7 @@ int main(int argc, char** argv) {
 
   
   conn_err conn_res;
-  if((conn_res = init_connection(&cfg, &ssn.control)).src != CONN_OK) {
+  if((conn_res = init_connection(cfg.address, cfg.port, &ssn.control)).src != CONN_OK) {
     warnx("Error connecting to server: %s", conn_strerror(conn_res));
     fshell_abort();
   }
