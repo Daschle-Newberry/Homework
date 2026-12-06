@@ -203,16 +203,20 @@ int socket_write_all(int socket, char* str, size_t n, char delim) {
     // TO-DO: Use send instead of write to avoid SIGPIPE
     written = write(socket, str, left);
       
-    if(written <= 0)
+    if(written <= 0) {
+      if(errno == EPIPE) errno = ECONNRESET;
       return -1;
-    
+    }
     left -= written;
 
     if(left == 0)
       break;
   }
 
-  write(socket, &delim, 1);
+  if(write(socket, &delim, 1) == -1) {
+    if(errno == EPIPE) errno = ECONNRESET;
+    return -1;
+  }
 
   return 0;
 }
@@ -331,7 +335,7 @@ fs_err fshell_send_server_cmd(const config* cfg, const session* ssn, char cmd, c
 
     if(full_cmd == NULL) {
       warn("malloc");
-      return FS_FAIL;
+      return FS_FATAL;
     }
 
     full_cmd[0] = cmd;
@@ -507,8 +511,9 @@ static fs_err fshell_create_data_line(const config* cfg, const session* ssn, int
   resp response = { .contents = NULL };
 
   DEBUG(cfg->debug, puts, "Data line: Requesting data line");
-  if((status = fshell_send_server_cmd(cfg, ssn, 'D', NULL) != FS_OK))
+  if((status = fshell_send_server_cmd(cfg, ssn, 'D', NULL)) != FS_OK)
     return status;
+
 
   DEBUG(cfg->debug, puts, "Data line: Fetching request response");
   if((status = fshell_get_resp(cfg, ssn, &response)) != FS_OK)
@@ -570,7 +575,7 @@ static fs_err fshell_rls(
     goto done;
 
   if(response.type == 'E') {
-    warnx("Server failed on request: %s\n", response.contents);
+    warnx("rls (server side): %s", response.contents);
     status = FS_FAIL;
     goto done;
   }
@@ -583,6 +588,97 @@ done:
   free(response.contents);
   return status; 
 }
+
+static fs_err fshell_cd(
+    const config* cfg, 
+    const session* ssn, 
+    int argc, 
+    token* argv
+    ) 
+{
+  (void) ssn;
+  
+  if(argc < 2) {
+    warnx("cd: usage: cd <path>");
+    return FS_FAIL;
+  }
+
+  if(chdir(argv[1]) == -1) {
+    warn("cd");
+    return FS_FAIL;
+  }
+  return FS_OK;
+} 
+
+static fs_err fshell_rcd(
+    const config* cfg, 
+    const session* ssn, 
+    int argc, 
+    token* argv
+) {
+  fs_err status = FS_OK;
+  resp response = { .contents = NULL };
+
+  if(argc < 2) {
+    warnx("rcd: usage: rcd <path>");
+    return FS_FAIL;
+  }
+
+  if((status = fshell_send_server_cmd(cfg, ssn, 'C', argv[1])) != FS_OK)
+    goto done;
+
+  if((status = fshell_get_resp(cfg, ssn, &response)) != FS_OK)
+    goto done;
+
+  if(response.type == 'E') {
+    warnx("rcd (server side): %s", response.contents);
+    status = FS_FAIL;
+    goto done;
+  }
+
+done:
+  free(response.contents);
+  return status;
+}
+
+static fs_err fshell_put(
+    const config* cfg, 
+    const session* ssn, 
+    int argc, 
+    token* argv
+) {
+  fs_err status = FS_OK;
+  resp response = { .contents = NULL };
+  int dl = -1;
+
+  if(argc < 2) {
+    warnx("put: usage: put <path>");
+    return FS_OK;
+  }
+
+  if((status = fshell_create_data_line(cfg, ssn, &dl)) != FS_OK)
+    return status;
+  
+  if((status = fshell_send_server_cmd(cfg, ssn, 'P', argv[1])) != FS_OK)
+    goto done;
+
+  if((status = fshell_get_resp(cfg, ssn, &response)) != FS_OK)
+    goto done;
+
+  if(response.type == 'E') {
+    warnx("put (server side): %s", response.contents);
+    status = FS_FAIL;
+    goto done;
+  }
+
+  cmd_obj cmd = { .cmd = "cat", .args = (char*[]) { "cat", argv[1], NULL }};
+  status = fshell_exec_pipe(1, &cmd, STDIN_FILENO, dl);
+
+done:
+  free(response.contents);
+  close(dl);
+  return status;
+} 
 
 static fs_err fshell_execute(const config* cfg, session* ssn, char* line) {
   lex* lx;
@@ -607,6 +703,9 @@ static fs_err fshell_execute(const config* cfg, session* ssn, char* line) {
 
   if(strcmp(lx->tokens[0], "ls") == 0)  status = fshell_ls(cfg, ssn, lx->n, lx->tokens);
   else if(strcmp(lx->tokens[0], "rls") == 0)  status = fshell_rls(cfg, ssn, lx->n, lx->tokens);
+  else if(strcmp(lx->tokens[0], "cd") == 0)  status = fshell_cd(cfg, ssn, lx->n, lx->tokens);
+  else if(strcmp(lx->tokens[0], "rcd") == 0)  status = fshell_rcd(cfg, ssn, lx->n, lx->tokens);
+  else if(strcmp(lx->tokens[0], "put") == 0)  status = fshell_put(cfg, ssn, lx->n, lx->tokens);
   else {
     warnx("Unknown Command: %s", lx->tokens[0]);
     status = FS_FAIL;
@@ -634,6 +733,10 @@ int main(int argc, char** argv) {
   if(argc < 2)
     errx(EXIT_FAILURE, "Error usage: ip or hostname required");
   
+  if(signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+    errx(EXIT_FAILURE, "signal");
+  }
+
   config cfg = (config) {
     .address = argv[1],
     .port    = STRINGIFY(PORT_NUMBER),
@@ -671,9 +774,9 @@ int main(int argc, char** argv) {
   char* line;
   fs_err res;
   while((n = input("FSHELL>", &line)) != 0) {
-    //write(control, line, strlen(line));
     res = fshell_execute(&cfg, &ssn, line);
-
+    
+    free(line);
     if(res == FS_FATAL)
       fshell_abort();
 
